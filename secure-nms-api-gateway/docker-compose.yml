@@ -1,0 +1,129 @@
+version: '3.8'
+
+services:
+  auth-db:
+    image: postgres:13
+    container_name: auth-db
+    environment:
+      - POSTGRES_USER=${POSTGRES_USER}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD}
+      - POSTGRES_DB=${POSTGRES_DB}
+    ports:
+      - "5432:5432"
+    volumes:
+      - auth-db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  auth-server:
+    build: ./auth-server
+    container_name: auth-server
+    depends_on:
+      auth-db:
+        condition: service_healthy
+    environment:
+      - DATABASE_URL=postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@auth-db/${POSTGRES_DB}
+      - SECRET_KEY=${SECRET_KEY}
+      - ALGORITHM=${ALGORITHM}
+      - ACCESS_TOKEN_EXPIRE_MINUTES=${ACCESS_TOKEN_EXPIRE_MINUTES}
+    volumes:
+      - ./auth-server/app:/app/app
+      - ./dev-certs:/app/dev-certs
+    ports:
+      - "8003:8000"
+
+  mock-nms:
+    build: ./mock-nms
+    container_name: mock-nms
+    environment:
+      - AUTH_SERVER_INTROSPECT_URL=http://auth-server:8000/introspect
+    volumes:
+      - ./mock-nms/app:/app/app
+    ports:
+      - "8002:8000"
+
+  kong-db:
+    image: postgres:13
+    container_name: kong-db
+    environment:
+      - POSTGRES_USER=kong
+      - POSTGRES_PASSWORD=kong
+      - POSTGRES_DB=kong
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U kong -d kong"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    volumes:
+      - kong-db-data:/var/lib/postgresql/data
+
+  kong-migration:
+    image: kong:latest
+    container_name: kong-migration
+    depends_on:
+      kong-db:
+        condition: service_healthy
+    environment:
+      - KONG_DATABASE=postgres
+      - KONG_PG_HOST=kong-db
+      - KONG_PG_USER=kong
+      - KONG_PG_PASSWORD=kong
+      - KONG_DECLARATIVE_CONFIG=/etc/kong/kong.yml
+    command: >
+      sh -c "
+        if kong migrations bootstrap; then
+          kong config db_import /etc/kong/kong.yml;
+        else
+          kong migrations up &&
+          kong config db_import /etc/kong/kong.yml;
+        fi
+      "
+    restart: on-failure
+    volumes:
+      - ./api-gateway/kong.yml:/etc/kong/kong.yml
+
+  kong-gateway:
+    image: kong:latest
+    container_name: kong-gateway
+    depends_on:
+      kong-migration:
+        condition: service_completed_successfully
+      auth-server:
+        condition: service_started
+      mock-nms:
+        condition: service_started
+    environment:
+      - KONG_DATABASE=postgres
+      - KONG_PG_HOST=kong-db
+      - KONG_PG_USER=kong
+      - KONG_PG_PASSWORD=kong
+      - KONG_PROXY_ACCESS_LOG=/dev/stdout
+      - KONG_ADMIN_ACCESS_LOG=/dev/stdout
+      - KONG_PROXY_ERROR_LOG=/dev/stderr
+      - KONG_ADMIN_ERROR_LOG=/dev/stderr
+      - KONG_ADMIN_LISTEN=0.0.0.0:8001, 0.0.0.0:8444 ssl
+      - KONG_DECLARATIVE_CONFIG=/etc/kong/kong.yml
+    ports:
+      - "80:8000"
+      - "443:8443"
+      - "8001:8001"
+      - "8444:8444"
+    volumes:
+      - ./api-gateway/kong.yml:/etc/kong/kong.yml
+
+  frontend:
+    build: ./frontend
+    container_name: frontend
+    ports:
+      - "8501:8501"
+    volumes:
+      - ./frontend/app:/app/app
+    depends_on:
+      - kong-gateway
+
+volumes:
+  auth-db-data:
+  kong-db-data:

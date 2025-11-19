@@ -1,0 +1,89 @@
+{
+  "openapi": "3.0.2",
+  "info": {
+    "title": "NMS API (via Gateway)",
+    "description": "API for the Mock Network Management System, accessed through a secure gateway.",
+    "version": "0.1.0"
+  },
+  "paths": {
+    "/auth/token": {
+      "post": {
+        "summary": "Get Token",
+        "description": "Request an OAuth2 access token using either 'password' or 'client_credentials' grant type.",
+        "requestBody": {
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "grant_type": { "type": "string", "enum": ["password", "client_credentials"] },
+                  "username": { "type": "string" },
+                  "password": { "type": "string" },
+                  "client_id": { "type": "string" },
+                  "client_secret": { "type": "string" }
+                },
+                "required": ["grant_type"]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Token" } } }
+          }
+        }
+      }
+    },
+    "/nms/devices": {
+      "get": {
+        "summary": "Get Devices",
+        "security": [{ "BearerAuth": [] }],
+        "responses": {
+          "200": {
+            "description": "A list of devices.",
+            "content": { "application/json": { "schema": { "type": "array", "items": { "$ref": "#/components/schemas/Device" } } } }
+          }
+        }
+      }
+    },
+    "/nms/alarms": {
+      "get": {
+        "summary": "Get Alarms",
+        "security": [{ "BearerAuth": [] }],
+        "responses": {
+          "200": {
+            "description": "A list of alarms.",
+            "content": { "application/json": { "schema": { "type": "array", "items": { "$ref": "#/components/schemas/Alarm" } } } }
+          }
+        }
+      }
+    },
+    "/nms/metrics": {
+      "get": {
+        "summary": "Get Metrics",
+        "security": [{ "BearerAuth": [] }],
+        "responses": {
+          "200": {
+            "description": "A list of metrics.",
+            "content": { "application/json": { "schema": { "type": "array", "items": { "$ref": "#/components/schemas/Metric" } } } }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Token": { "type": "object", "properties": { "access_token": { "type": "string" }, "token_type": { "type": "string", "default": "bearer" } } },
+      "Device": { "type": "object", "properties": { "id": { "type": "integer" }, "name": { "type": "string" }, "ip_address": { "type": "string" }, "status": { "type": "string" } } },
+      "Alarm": { "type": "object", "properties": { "id": { "type": "integer" }, "device": { "type": "string" }, "severity": { "type": "string" }, "description": { "type": "string" } } },
+      "Metric": { "type": "object", "properties": { "id": { "type": "integer" }, "device": { "type": "string" }, "metric_name": { "type": "string" }, "value": { "type": "number" } } }
+    },
+    "securitySchemes": {
+      "BearerAuth": {
+        "type": "http",
+        "scheme": "bearer"
+      }
+    }
+  }
+}

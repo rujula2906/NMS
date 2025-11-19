@@ -1,0 +1,50 @@
+_format_version: "2.1"
+_comment: "Declarative configuration for Kong API Gateway"
+
+services:
+  - name: auth-service
+    url: http://auth-server:8000
+    routes:
+      - name: auth-routes
+        paths:
+          - /auth
+        strip_path: true
+
+  - name: nms-service
+    url: http://mock-nms:8000
+    routes:
+      - name: nms-routes
+        paths:
+          - /nms
+        strip_path: true
+
+plugins:
+  # Rate limiting on the NMS service
+  - name: rate-limiting
+    service: nms-service
+    config:
+      minute: 100
+      policy: local
+
+  # Correlation ID for better tracing and logging
+  - name: correlation-id
+    config:
+      header_name: "X-Correlation-ID"
+      generator: "uuid"
+      echo_downstream: true
+
+  # Example: IP Whitelisting (applied globally, but can be per-service/route)
+  # - name: ip-restriction
+  #   config:
+  #     allow:
+  #       - "192.168.0.0/24"
+  #       - "127.0.0.1"
+
+  # Example: API Key as a fallback or for specific clients
+  # - name: key-auth
+  #   service: nms-service
+  #   config:
+  #     key_names:
+  #       - apikey
+  #     run_on_preflight: false
+  #     hide_credentials: true

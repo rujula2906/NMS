@@ -1,0 +1,4 @@
+streamlit
+requests
+pandas
+pyjwt # To decode token for display
